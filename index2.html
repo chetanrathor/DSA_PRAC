@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator-Style Crash Game • PIXI.js (Full)</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #111522;
+      --text: #ffffff;
+      --muted: #8a92a8;
+      --accent: #ffb800;
+      --danger: #ff4d4d;
+      --success: #22c55e;
+      --cyan: #22d3ee;
+      --violet: #8b5cf6;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+
+    /* HUD */
+    .hud {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 14px; padding: 10px 14px; align-items: center;
+      background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.08);
+      border-radius: 14px; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.3);
+      font-weight: 600; font-size: 14px;
+    }
+    .pill { color: var(--muted); }
+    .pill strong { color: var(--text); }
+    .status { color: var(--muted); }
+
+    /* Big multiplier */
+    .multiplier-display {
+      position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+      font-size: clamp(56px, 10vw, 120px); font-weight: 900;
+      color: var(--accent);
+      text-shadow: 0 0 10px rgba(255,184,0,.7), 0 0 28px rgba(255,184,0,.9);
+      letter-spacing: .5px;
+    }
+    .crash-display { position: absolute; top: 32%; left: 50%; transform: translateX(-50%); font-size: clamp(32px, 5vw, 64px); font-weight: 800; color: var(--danger); text-shadow: 0 0 18px rgba(255,0,0,.8); }
+
+    /* Controls */
+    .controls { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; width: min(100%, 980px); }
+    .bet-panel { background: var(--panel); padding: 14px; border-radius: 16px; width: min(46vw, 460px); min-width: 300px; display: grid; grid-template-rows: auto auto auto auto; gap: 10px; border: 1px solid rgba(255,255,255,.08); }
+    .bet-panel h3 { margin: 0; font-size: 14px; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
+    .chip-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .chip { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: var(--text); padding: 8px 10px; border-radius: 10px; text-align: center; cursor: pointer; font-weight: 700; user-select: none; }
+    .chip.active { outline: 2px solid var(--accent); background: rgba(255,184,0,.18); }
+
+    .row { display: flex; gap: 8px; align-items: center; }
+    .input { flex: 1; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); padding: 10px 12px; border-radius: 10px; font-weight: 700; color: var(--text); }
+    .input input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-size: 16px; font-weight: 700; }
+    .input small { color: var(--muted); font-weight: 600; }
+
+    .btn { appearance: none; border: none; padding: 12px 14px; border-radius: 12px; font-weight: 900; letter-spacing: .3px; cursor: pointer; }
+    .btn-start { background: linear-gradient(45deg, var(--violet), var(--cyan)); color: #0b0f19; }
+    .btn-cash { background: var(--danger); color: white; }
+    .btn-disabled { opacity: .5; cursor: not-allowed; }
+
+    .legend { position: absolute; right: 14px; bottom: 12px; color: var(--muted); font-size: 12px; opacity: .9; }
+    .legend a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div class="hud">
+    <span class="pill">Balance: <strong id="balance">10,000</strong> ✦</span>
+    <span class="pill">Round: <strong id="round">Waiting</strong></span>
+    <span class="pill">Live: <strong id="multHUD">1.00×</strong></span>
+    <span class="status" id="status">Place bets</span>
+  </div>
+
+  <div id="multDisplay" class="multiplier-display">1.00×</div>
+  <div id="crashDisplay" class="crash-display"></div>
+
+  <div class="controls">
+    <div class="bet-panel" data-id="1">
+      <h3>Bet 1</h3>
+      <div class="chip-row" id="chips1"></div>
+      <div class="row">
+        <div class="input"><input id="betInput1" type="number" value="100" min="1" step="10"/> <small>✦</small></div>
+      </div>
+      <div class="row">
+        <button id="startBtn1" class="btn btn-start">Place Bet</button>
+        <button id="cashBtn1" class="btn btn-cash btn-disabled" disabled>Cash Out</button>
+      </div>
+    </div>
+
+    <div class="bet-panel" data-id="2">
+      <h3>Bet 2</h3>
+      <div class="chip-row" id="chips2"></div>
+      <div class="row">
+        <div class="input"><input id="betInput2" type="number" value="100" min="1" step="10"/> <small>✦</small></div>
+      </div>
+      <div class="row">
+        <button id="startBtn2" class="btn btn-start">Place Bet</button>
+        <button id="cashBtn2" class="btn btn-cash btn-disabled" disabled>Cash Out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">Demo only. No real money. • Next rounds auto-start.</div>
+
+  <script src="https://pixijs.download/release/pixi.min.js"></script>
+  <script>
+  (async function(){
+    // ---------- PIXI APP ----------
+    const app = new PIXI.Application();
+    await app.init({ resizeTo: window, background: 0x0b0f19, antialias: true });
+    document.getElementById('stage').appendChild(app.canvas);
+
+    const world = new PIXI.Container();
+    app.stage.addChild(world);
+
+    // ---------- GRID ----------
+    const grid = new PIXI.Graphics();
+    world.addChild(grid);
+    function drawGrid(){
+      grid.clear();
+      const w = app.renderer.width, h = app.renderer.height;
+      const step = Math.max(40, Math.min(80, w/20));
+      grid.lineStyle(1, 0x15203a, 1);
+      for (let x=0; x<=w; x+=step) { grid.moveTo(x,0).lineTo(x,h); }
+      for (let y=0; y<=h; y+=step) { grid.moveTo(0,y).lineTo(w,y); }
+      grid.lineStyle(2, 0x2c3e66, 1).moveTo(0,h-2).lineTo(w,h-2).moveTo(2,h).lineTo(2,0);
+    }
+
+    // ---------- PLANE SPRITE (embedded SVG -> texture) ----------
+    function makePlaneTexture(){
+      const svg = `<?xml version="1.0"?><svg xmlns='http://www.w3.org/2000/svg' width='160' height='80' viewBox='0 0 160 80'>
+        <defs>
+          <filter id='g' x='-50%' y='-50%' width='200%' height='200%'>
+            <feDropShadow dx='0' dy='0' stdDeviation='2' flood-color='#ff5151' flood-opacity='.9'/>
+          </filter>
+        </defs>
+        <g filter='url(#g)'>
+          <path d='M10 36 L100 40 L150 30 L100 50 L10 44 L36 40 Z' fill='#e11d48'/>
+          <rect x='55' y='33' width='30' height='14' rx='2' fill='#991b1b'/>
+          <path d='M50 38 L22 22 L24 30 L50 40 Z' fill='#f87171'/>
+          <circle cx='145' cy='40' r='4' fill='#fde68a'/>
+        </g>
+      </svg>`;
+      const blob = new Blob([svg], {type:'image/svg+xml'});
+      const url = URL.createObjectURL(blob);
+      const tex = PIXI.Texture.from(url);
+      tex.baseTexture.on('loaded', ()=> URL.revokeObjectURL(url));
+      return tex;
+    }
+
+    const planeSprite = new PIXI.Sprite(makePlaneTexture());
+    planeSprite.anchor.set(.2, .5); // nose-left
+    planeSprite.scale.set(0.8);
+    world.addChild(planeSprite);
+
+    // Trail
+    const trail = new PIXI.Graphics();
+    world.addChild(trail);
+    let path = [];
+
+    // ---------- DOM ----------
+    const $ = (id)=>document.getElementById(id);
+    const multHUD = $('multHUD');
+    const balanceEl = $('balance');
+    const roundEl = $('round');
+    const statusEl = $('status');
+    const multDisplay = $('multDisplay');
+    const crashDisplay = $('crashDisplay');
+
+    // Bet panels
+    const bets = {
+      1: { input: $('betInput1'), start: $('startBtn1'), cash: $('cashBtn1'), chips: $('chips1'), active: false, placed:false, amount:100, cashed:false, cashAt:null },
+      2: { input: $('betInput2'), start: $('startBtn2'), cash: $('cashBtn2'), chips: $('chips2'), active: false, placed:false, amount:100, cashed:false, cashAt:null },
+    };
+
+    // ---------- STATE ----------
+    let balance = 10000;
+    let state = 'waiting'; // waiting|taking_off|flying|crashed
+    let startTime = 0; // ms
+    let multiplier = 1.0;
+    let crashAt = 2.0;
+    let countdown = 3; // seconds between rounds
+
+    function fmt(n){ return n.toLocaleString(undefined,{maximumFractionDigits:0}); }
+    function fmtX(n){ return n.toFixed(2)+'×'; }
+
+    function setButtons(){
+      const canBet = state==='waiting' && countdown>0;
+      for (const id of [1,2]){
+        bets[id].start.disabled = !canBet; bets[id].start.classList.toggle('btn-disabled', !canBet);
+        const canCash = state==='flying' && bets[id].active && !bets[id].cashed;
+        bets[id].cash.disabled = !canCash; bets[id].cash.classList.toggle('btn-disabled', !canCash);
+      }
+    }
+
+    function updateHUD(){
+      multHUD.textContent = fmtX(multiplier);
+      multDisplay.textContent = fmtX(multiplier);
+      balanceEl.textContent = fmt(balance);
+    }
+
+    function makeChips(panelId, list=[25,50,100,200,500,1000]){
+      const el = bets[panelId].chips; el.innerHTML='';
+      list.forEach(v=>{
+        const b=document.createElement('button');
+        b.className='chip'+(v===bets[panelId].amount?' active':'');
+        b.textContent=fmt(v)+' ✦';
+        b.onclick=()=>{ bets[panelId].amount=v; bets[panelId].input.value=v; [...el.querySelectorAll('.chip')].forEach(c=>c.classList.remove('active')); b.classList.add('active'); };
+        el.appendChild(b);
+      });
+    }
+
+    [1,2].forEach(id=>{
+      bets[id].input.addEventListener('input', ()=>{
+        const v=Math.max(1, Math.floor(+bets[id].input.value||0));
+        bets[id].amount=v;
+        // remove active style on chips
+        bets[id].chips.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+      });
+      bets[id].start.addEventListener('click', ()=>{
+        if (state!=='waiting') return;
+        const amt = bets[id].amount;
+        if (amt>balance) { flashStatus('Insufficient balance', 'danger'); return; }
+        balance -= amt; balanceEl.textContent = fmt(balance);
+        bets[id].placed = true; bets[id].active = true; bets[id].cashed=false; bets[id].cashAt=null;
+        flashStatus(`Bet ${fmt(amt)} ✦ placed on Bet ${id}`, 'ok');
+      });
+      bets[id].cash.addEventListener('click', ()=>{
+        if (!(state==='flying' && bets[id].active && !bets[id].cashed)) return;
+        bets[id].cashed=true; bets[id].cashAt=multiplier;
+        const win = Math.floor(bets[id].amount * bets[id].cashAt);
+        balance += win; balanceEl.textContent = fmt(balance);
+        flashStatus(`Bet ${id} cashed at ${fmtX(bets[id].cashAt)} (win +${fmt(win - bets[id].amount)} ✦)`, 'ok');
+        setButtons();
+      });
+      makeChips(id);
+    });
+
+    function flashStatus(text, kind){
+      statusEl.textContent = text;
+      statusEl.style.color = kind==='danger'? 'var(--danger)' : kind==='ok'? 'var(--success)' : 'var(--muted)';
+    }
+
+    function resetBetsForNextRound(){
+      for (const id of [1,2]){
+        bets[id].active = false; bets[id].placed=false; bets[id].cashed=false; bets[id].cashAt=null;
+      }
+    }
+
+    // ---------- ROUND CONTROL ----------
+    function sampleCrash(){
+      const u = Math.random();
+      const base = 1 + -Math.log(1-u) * 1.35; // exponential-ish
+      const rare = Math.random()<0.08 ? (4 + Math.random()*20) : 0; // occasional long run
+      return Math.max(1.01, rare||base);
+    }
+
+    function startCountdown(){
+      state='waiting'; countdown = 3; roundEl.textContent='Waiting'; crashDisplay.textContent='';
+      flashStatus('Place bets', ''); setButtons();
+      const iv = setInterval(()=>{
+        if (countdown<=0){ clearInterval(iv); takeoff(); return; }
+        roundEl.textContent = `Next in ${countdown}s`;
+        countdown--; setButtons();
+      }, 1000);
+    }
+
+    function takeoff(){
+      if (!bets[1].placed && !bets[2].placed){
+        // Allow empty round but still show flight
+      }
+      state='taking_off'; roundEl.textContent='Taking off…'; flashStatus('Bets closed', '');
+      startTime = performance.now(); multiplier=1.0; crashAt = sampleCrash(); path.length=0; trail.clear();
+      // place plane
+      planeSprite.x = 120; planeSprite.y = app.renderer.height - 90; planeSprite.rotation = 0; planeSprite.scale.set(0.8);
+      setTimeout(()=>{ state='flying'; roundEl.textContent='Flying'; flashStatus('Cash out anytime', ''); setButtons(); }, 700);
+    }
+
+    function endRound(crashed){
+      state = crashed ? 'crashed' : 'landed';
+      if (crashed){ crashDisplay.textContent = `CRASHED at ${fmtX(crashAt)}`; flashStatus(`Crashed at ${fmtX(crashAt)}`, 'danger'); }
+      // Settle: any active & not cashed = lost (already deducted)
+      for (const id of [1,2]){
+        if (bets[id].active && !bets[id].cashed){ /* lost */ }
+      }
+      setButtons();
+      setTimeout(()=>{ resetBetsForNextRound(); startCountdown(); }, 2200);
+    }
+
+    // ---------- LAYOUT ----------
+    function layout(){ drawGrid(); }
+    layout(); window.addEventListener('resize', layout);
+
+    // ---------- ANIMATION ----------
+    const speed = 0.45; // growth rate
+    app.ticker.add(()=>{
+      updateHUD();
+      if (state==='taking_off' || state==='flying'){
+        const t = (performance.now() - startTime)/1000; // seconds
+        multiplier = Math.max(1.0, Math.exp(speed * Math.min(t, 20)));
+        // plane motion
+        const x0=120, y0=app.renderer.height-90;
+        const px = x0 + t*220;
+        const py = y0 - Math.pow(t, 1.25)*140;
+        planeSprite.position.set(px, py);
+        planeSprite.rotation = -Math.atan2(1,3) + Math.sin(t*2)*0.03;
+        planeSprite.scale.set(0.8 + Math.min(t*0.03, 0.6));
+
+        // trail
+        path.push({x:px, y:py}); if (path.length>1500) path.shift();
+        trail.clear(); trail.lineStyle(3, 0x22d3ee, 0.9);
+        if (path.length){ trail.moveTo(path[0].x, path[0].y); for (let i=1;i<path.length;i++) trail.lineTo(path[i].x, path[i].y); }
+
+        // crash
+        if (state==='flying' && multiplier >= crashAt){ endRound(true); }
+      }
+    });
+
+    // boot
+    balanceEl.textContent = fmt(balance);
+    startCountdown();
+    setButtons(); updateHUD();
+  })();
+  </script>
+</body>
+</html>
